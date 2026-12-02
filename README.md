@@ -14,11 +14,12 @@ Written from building and running wallets, hosted wallets with outside watchers,
 
 - A shop, tip jar or paywall: 00, 16, 15, 14, 01.
 - A dApp page or covenant: 00, 14, 15, 02, 03, 04, 06, 07.
-- A wallet (extension, mobile or web): 00, 14, 01, 02, 05, 09, 13.
+- A wallet (extension, mobile or web): 00, 14, 01, 02, 05, 18, 09, 13.
 - A read-only page (explorer, price display, dashboard): 00, 12 section 1, 09, 05.
 - A hosted wallet, payment processor, bot or keeper (your server holds a key): 00, 14, 01, 11, 12, 07, then the rest as needed.
-- An indexer or explorer: 00, 14, 05, 09, 12, 13.
-- A token launcher or market: 00, 17, 05, 04, 06, 14.
+- An indexer or explorer: 00, 14, 05, 18, 09, 12, 13.
+- A token launcher or market: 00, 17, 05, 18, 04, 06, 14.
+- A token sender, merger or swap page: 00, 18, 05, 14, 15.
 
 ## Index
 
@@ -39,9 +40,10 @@ Written from building and running wallets, hosted wallets with outside watchers,
 | [12-nodes-and-servers.md](12-nodes-and-servers.md) | Public nodes (`Resolver`), the REST API, price sources and testnet links; when you need your own node and how to run it (flags, client cap, version coupling); disk, process manager and env, Cloudflare and TLS, frontend dependencies, server basics. |
 | [13-node-error-messages.md](13-node-error-messages.md) | Error messages from the node, the SDK, wallet extensions and the web stack, each with its meaning and fix. **Search here first when something is refused.** |
 | [14-sdk-cookbook.md](14-sdk-cookbook.md) | The WASM SDK pieces you actually need and working code for each job: getting the SDK, connecting, reading coins and the DAA clock, sending KAS, signing a transaction someone else built, broadcasting, spending a covenant coin with `kaspa-ksm`, following addresses live, units and addresses, the legacy wallet SDK. |
-| [15-multi-wallet-support.md](15-multi-wallet-support.md) | Supporting several wallets: one adapter per wallet, a capability table (who can send, sign a login, sign a covenant input), detection, connect calls for Kasware, Kastle and Kaspire, login by signed challenge, keeping the session on the wallet's account, hosted web wallets, phone wallets by QR, testing. |
+| [15-multi-wallet-support.md](15-multi-wallet-support.md) | Supporting several wallets: one adapter per wallet, a capability table (who can send, sign a login, sign a covenant input), detection, connect calls for Kasware, Kastle and Kaspire, login by signed challenge, keeping the session on the wallet's account, hosted web wallets, iframe web wallets (KaspaCom), waiting on a wallet window without calling a sent payment cancelled, USD-priced payments, phone wallets by QR, testing. |
 | [16-accepting-payments.md](16-accepting-payments.md) | Taking a KAS payment in a shop, tip jar or paywall: receiving addresses, telling orders apart, wallet, QR and hosted-wallet flows, checking payment on chain, how long to wait, order rules, tokens. |
 | [17-token-launchers.md](17-token-launchers.md) | Building a token launcher: name and ticker rules (reserved names, lookalike folding, first come first served), stripping HTML and invisible characters from open fields, image re-encoding and no SVG, what goes on chain at genesis, program powers, the launch flow, spam, a checklist. |
+| [18-kcc20-transactions.md](18-kcc20-transactions.md) | The full KCC-20 transaction reference: the reference cell byte by byte, owner and borrow schemes, entries and their rules, reading and verifying balances, transfer, split, merge, genesis and burn shapes with mainnet txids, fees, storage mass and compute budgets by hand, pools and curves, wallet signing, testing rules, a pre-launch checklist, working code and a script-engine harness. **Read before building any transaction that moves a token.** |
 
 ## Tools referenced
 
@@ -69,7 +71,7 @@ Nothing here is a security guarantee. It is what was learned on mainnet, written
 
 ## For tools that open one file
 
-`AGENTS.md` and `llms.txt` point agents at the reading order. `llms-full.txt` is every file in one, generated from the markdown files; regenerate it after any change (the files are the source).
+`AGENTS.md` and `llms.txt` point agents at the reading order. `llms-full.txt` is every file in one, generated from the markdown files; regenerate it after any change with `python3 tools/build-llms-full.py` (the files are the source).
 
 ## Contributing
 

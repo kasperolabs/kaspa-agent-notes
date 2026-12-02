@@ -22,6 +22,7 @@
 - [15. Supporting several wallets](15-multi-wallet-support.md)
 - [16. Accepting a KAS payment](16-accepting-payments.md)
 - [17. Building a token launcher](17-token-launchers.md)
+- [18. KCC-20 transactions: send, read, split, merge (full reference)](18-kcc20-transactions.md)
 
 ## Optional
 

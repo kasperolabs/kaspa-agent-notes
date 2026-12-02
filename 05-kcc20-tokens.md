@@ -151,6 +151,8 @@ Label programs by **provable powers, not intent**. Use the same rule for everyon
 
 ## 12. Sending tokens
 
+For the exact bytes, transaction shapes, fees and wallet signing of the reference cell, read `18-kcc20-transactions.md`. This section is the short list of traps.
+
 - Build transfers with the builder for the cell's exact program. Token outputs must balance with inputs; each output carries its own KAS; programs cap amounts per output and outputs per transaction.
 - The holder signs their own plain KAS inputs (for fees) with SIGHASH_ALL. Leave the token inputs' witnesses exactly as built.
 - After broadcasting, tell your indexer about the transaction, or its ledger lags until its scanner catches up.
