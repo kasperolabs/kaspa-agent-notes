@@ -1,9 +1,8 @@
 # 15. Supporting several wallets
 
 How to let users connect with whichever Kaspa wallet they have:
-- browser extensions (Kasware, Kaspire, Kastle);
+- browser extensions (Kasware, Kaspire, Kastle, Trestly's kUSDT Wallet);
 - hosted web wallets you send the user to (Kasla and similar);
-- web wallets that run in an iframe on your page (KaspaCom);
 - phone wallets (Kasanova, Kurncy and others).
 
 Every call below is taken from wallet-connect and payment code running in production on mainnet (Nov to Dec 2026) unless marked **practice**. Wallets update often: when one stops behaving as described, check its current docs and say so in an issue here.
@@ -21,21 +20,24 @@ Write one small object per wallet with the same methods, and never branch on wal
 //   can: { send, signMessage, signCovenant, payUsdCoin } }
 ```
 
-| Wallet | Kind | Send KAS | Sign a message (login) | Sign a covenant input |
-|---|---|---|---|---|
-| Kasware | extension | yes | yes | yes (`signPskt`) |
-| Kaspire | extension, request-style | yes | yes (returns an object) | yes (`signPskt` with `sender`) |
-| Kastle | extension | yes | yes | **no** at the last test (Nov 2026): it returns the transaction with the covenant input unsigned, and no error |
-| Hosted web wallet (Kasla) | no extension; login by redirect | yes, through an approval page on the wallet's site | no; login is an OAuth-style redirect | yes, through a signing-request approval page; the wallet never broadcasts |
-| Iframe web wallet (KaspaCom) | a page from the wallet's site in an iframe; postMessage | yes (`kas-transfer`) | listed in its protocol (`sign-message`), not tested here | listed in its protocol (`sign-pskt-transaction`, `spend-covenant`), not tested here |
-| Phone wallets (Kasanova, Kurncy) | separate app | the user sends by scanning an address | no page connection | no |
+| Wallet | Kind | Send KAS | Send KCC20 (kUSDT) | Sign a message (login) | Sign a covenant input |
+|---|---|---|---|---|---|
+| Kasware | extension | yes | yes | yes | yes (`signPskt`) |
+| Kaspire | extension, request-style | yes | yes | yes (returns an object) | yes (`signPskt` with `sender`) |
+| Kastle | extension | yes | yes, rolling out Dec 2026 | yes | yes since the Dec 2026 update (see below) |
+| Hosted web wallet (Kasla) | no extension; login by redirect | yes, through an approval page on the wallet's site | yes, the same way | no; login is an OAuth-style redirect | yes, through a signing-request approval page; the wallet never broadcasts |
+| Trestly kUSDT Wallet | extension, request-style (`window.kusdt`) | yes | yes (`kusdt_send`) | **no**, so no login | no; it builds and signs its own transactions (no `signPskt`) |
+| Phone wallets (Kasanova, Kurncy) | separate app | the user sends by scanning an address | not tested here | no page connection | no |
 
-Offer only what a wallet can do on this page. A page that must sign covenant spends hides Kastle (or explains it) instead of letting the user reach the last step and fail.
+Offer only what a wallet can do on this page. A page that must sign covenant spends hides any wallet that can't (or explains it), instead of letting the user reach the last step and fail.
+
+**Check the wallet's version, not just its name.** Until its Dec 2026 update, Kastle returned covenant spends with the covenant input unsigned and raised no error. The update fixed this, and Kastle now signs like the other extensions. A user on an old version can still hit the old behaviour. So check the signed transaction before broadcasting: every input you asked the wallet to sign must actually carry a signature.
 
 **USD-priced payments.**
-- Kasla pays a USD-priced request in a USD coin.
-- KaspaCom did not support KCC20 coins at the Dec 2026 test, so for KaspaCom pay the KAS equivalent of a USD price.
+- Kasware, Kaspire, Kastle, Kasla and Trestly's kUSDT Wallet can all pay a USD-priced request in a USD coin (kUSDT, a KCC20 coin).
+- A customer whose wallet holds KAS but no kUSDT pays the KAS equivalent of the USD price.
 - Decide the currency on your server when the payment is created, not from what the page asks for.
+- Verify a KCC20 payment on chain like a KAS one: the right coin, the right amount, to the right address, used for one order only.
 
 ## 2. Detection
 
@@ -43,13 +45,14 @@ Offer only what a wallet can do on this page. A page that must sign covenant spe
 const hasKasware = () => typeof window.kasware !== 'undefined';
 const hasKastle  = () => typeof window.kastle !== 'undefined';
 const hasKaspire = () => typeof window.kaspire !== 'undefined' && window.kaspire !== null && window.kaspire.isKaspire === true;
+const hasKusdt   = () => typeof window.kusdt !== 'undefined' && window.kusdt !== null && typeof window.kusdt.request === 'function';   // Trestly's kUSDT Wallet
 const isMobile   = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 ```
 
 - Check when the user clicks Connect, not only at page load: extensions inject their object at their own pace.
-- Desktop extensions do not exist in phone browsers. On a phone, offer the hosted wallet, an iframe wallet and the QR flow (section 9), not extension buttons that cannot work.
-- Hosted and iframe web wallets need no detection: they work in any browser, so they can always be offered.
-- Kaspire is a request-style provider: one `request({ method, params })` instead of named methods.
+- Desktop extensions do not exist in phone browsers. On a phone, offer the hosted wallet and the QR flow (section 8), not extension buttons that cannot work.
+- Hosted web wallets need no detection: they work in any browser, so they can always be offered.
+- Kaspire and Trestly's kUSDT Wallet are request-style providers: one `request({ method, params })` instead of named methods.
 
 ```js
 function kaspireRequest(method, params) {
@@ -94,8 +97,7 @@ async function connectKaspire() {
   - Kastle takes it in `connect`.
   - For Kaspire, the address prefix tells mainnet (`kaspa:`) from testnet (`kaspatest:`).
   - Kasware can be switched to the IGRA L2, and the address alone does not show that. The production code does not call a network API for Kasware; it tells the user to check the network name in the wallet before signing (`01-wallet-safety.md` section 3).
-  - KaspaCom picks the chain in its URL: `?view=l1` for Kaspa L1.
-- **KaspaCom** has no connect call. The wallet sends a `wallet-info` message with the address once the user has unlocked it (section 7).
+- **Trestly's kUSDT Wallet:** call `kaspa_getNetwork` first, `kaspa_switchNetwork` with `{ network: 'mainnet' }` if needed, then `kaspa_requestAccounts`. It can't sign a message, so there is no login. Treat its address as a hint, and prove the payment on chain: your node checks that the merchant's kUSDT arrived in that transaction.
 
 ## 4. Login: sign a challenge, verify on the server
 
@@ -130,7 +132,7 @@ Server side:
   This was proven on mainnet after a Kasware update broke a login that accepted only one shape.
 - **Practice:** a nonce is single-use, expires in minutes, and is bound to the site it was issued for. Put the site's origin in the signed text so a signature from one site cannot log into another.
 - Issue a session token (a signed JWT, for example) and verify it on every request that touches money. The address in the verified token is the user; never an address the browser sends later (`02-sending-and-signing-kas.md` section 7).
-- A payment does not need a login. The KaspaCom flow in section 7 pays without one: the server already knows the amount and the payee, and checks the transaction on chain.
+- A payment does not need a login. When the server already knows the amount and the payee, it can check the transaction on chain without knowing who sent it (Trestly's kUSDT Wallet pays this way).
 
 ## 5. Keep the session on the wallet's account
 
@@ -152,7 +154,6 @@ function watchAccountSwitch(onSwitch) {
 
 - On an account switch, end the session and reconnect.
 - Before every signature, compare `activeAddress()` with the session's address and refuse on a mismatch. A real payout once went to the wrong party because the extension had switched accounts after login (`08-failures-log.md`, Wallets).
-- KaspaCom reports a switch as a new `wallet-info` message with a different `walletAddress`, or without one when the user locks it.
 
 ## 6. Hosted web wallets you send the user to (Kasla)
 
@@ -174,76 +175,16 @@ A hosted wallet (Kasla is one) holds the user's key on its own servers, so there
 - **Webhooks:** if the wallet calls your server when a payment changes, check its HMAC signature over the exact bytes received. Keep the raw body before any JSON parser re-serializes it.
 - **Sent but not confirmed is not failed.** The wallet can report a payment as sent but still being checked (partial, unverified, or slow). Show it as held or confirming, stop asking the user to pay, and never offer a retry that could pay twice.
 
-## 7. Web wallets in an iframe (KaspaCom)
+## 7. Waiting on a wallet window
 
-KaspaCom's wallet is a page on `https://wallet.kaspa.com`. You embed it, and talk to it with `postMessage` (the `kaspacom-wallet-messages` protocol). The key stays in the wallet's page; your page never sees it. Proven on mainnet in Dec 2026 for `kas-transfer`: unlocking, approving, sending, and the transaction checked on chain by the server.
-
-**Where to put the iframe.**
-- Browsers give a third-party iframe separate storage on every top-level site (Chrome storage partitioning, Firefox Total Cookie Protection, Safari ITP).
-- Embedded on each shop's page, the user meets an empty wallet at every shop and has to import their key again.
-- Put the iframe on a page of **your own** site, opened as a popup: `yoursite/checkout/kaspacom?payment=<id>`. The top-level site is then always yours, so the user's wallet is still there at every shop that uses you.
-- A shop's page cannot give the wallet a session or cookies, and must never try (by passing a key or session through `postMessage`, for example). Any script on that page could then take it.
-
-**The embed** (their recommended sandbox):
-
-```js
-const WALLET_ORIGIN = 'https://wallet.kaspa.com';
-const iframe = document.createElement('iframe');
-iframe.src = WALLET_ORIGIN + '/?view=l1';
-iframe.allow = 'camera; clipboard-write';
-iframe.setAttribute('sandbox', 'allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
-```
-
-Your page's CSP needs `frame-src https://wallet.kaspa.com`.
-
-**The messages.** Every message is `{ type, uuid?, payload }`.
-
-```js
-window.addEventListener('message', ev => {
-  if (ev.origin !== WALLET_ORIGIN || ev.source !== iframe.contentWindow) return;   // both checks
-  const d = ev.data;
-  if (d.type === 'wallet-info') {
-    // { walletAddress, balance } once the user has unlocked; without an address when locked
-    if (d.payload && d.payload.walletAddress && !pending) requestTransfer();
-  }
-  if (d.type === 'wallet-action-approved' && d.uuid === pending) { /* the user approved; sending */ }
-  if (d.type === 'wallet-action-response' && d.uuid === pending) {
-    pending = null;
-    const r = d.payload;   // { action, success: true, data: { transactionId } } or { action, success: false, errorCode }
-  }
-});
-
-function requestTransfer() {
-  pending = crypto.randomUUID();
-  iframe.contentWindow.postMessage({
-    type: 'wallet-action-request', uuid: pending,
-    payload: { action: 'kas-transfer', data: { amount: Number(Number(amountKas).toFixed(8)), to: payeeAddress } }
-  }, WALLET_ORIGIN);
-}
-
-// Closing before approval: withdraw the request
-window.addEventListener('pagehide', () => {
-  if (pending) iframe.contentWindow.postMessage({ type: 'reject-wallet-action-request', payload: { actionUuid: pending } }, WALLET_ORIGIN);
-});
-```
-
-- **The amount** is a number in KAS, not sompi, rounded to 8 decimals.
-- **Take the amount and the payee from your server** (look them up by payment id), never from the URL or from the page that opened the window.
-- **Error codes seen:** 1001 no wallet selected, 1005 not enough KAS, 4001 user rejected, 4100 locked, 4900 disconnected.
-- **1005 right after unlock.** At the live test, the wallet answered "not enough KAS" while it still had plenty. It had not loaded its coins yet. Ask once more after about 3 seconds before showing the error.
-- **The user's first visit** shows the wallet's own cookie-consent banner inside the frame, then unlock or import. Give the frame at least about 520px of height so these screens fit.
-- **The transaction id is a hint.** Record it on your server at once (section 8), then check it on chain before marking anything paid.
-
-## 8. Waiting on a wallet window
-
-Hosted approval pages (section 6) and iframe-wallet popups (section 7) both mean your page waits on another window. Both failures below happened in production in Dec 2026; in each one, the user paid and was then told the payment failed.
+Hosted approval pages (section 6), and any wallet you open in a popup on your own site, mean your page waits on another window. Both failures below happened in production in Dec 2026; in each one, the user paid and was then told the payment failed.
 
 **`popup.closed` can lie.**
 - If the page that opened the window is sent with `Cross-Origin-Opener-Policy: same-origin` (helmet's default), the browser cuts the link when the popup loads a page with a different policy.
 - The opener then sees `popup.closed === true` while the window is still open, and `window.opener` is `null` inside it, so its messages never arrive.
 - Never treat `popup.closed` as a cancellation on its own. Two patterns that work:
   - **Ask the user (Kasla flow).** When the window looks closed, show "The window was closed" with Reopen and Cancel buttons. Cancel only when the user says so, and only after one last status check.
-  - **Ask your server (KaspaCom flow).** The window reports itself to your server every few seconds (`POST /presence/<id>/open`), and sends `closed` with `navigator.sendBeacon` on `pagehide`. When the popup looks closed, the opener asks the server.
+  - **Ask your server.** When the window is a page of your own site, it reports itself to your server every few seconds (`POST /presence/<id>/open`), and sends `closed` with `navigator.sendBeacon` on `pagehide`. When the popup looks closed, the opener asks the server.
     - If the window has never reported, wait about 20 seconds.
     - If the server can't be reached, wait minutes, not seconds.
     - Allow a stale report a minute or more: browsers slow the timers of covered windows.
@@ -258,7 +199,7 @@ Hosted approval pages (section 6) and iframe-wallet popups (section 7) both mean
 - Make your completion call idempotent: the window and the page that opened it may both report the same transaction.
 - Give the window's script a version in its URL (`?v=3`) so that browsers and a CDN pick up a fix at once.
 
-## 9. Phone wallets and "any wallet"
+## 8. Phone wallets and "any wallet"
 
 A phone wallet cannot be called from a desktop page, and most cannot tell a page which address they control.
 
@@ -266,22 +207,15 @@ A phone wallet cannot be called from a desktop page, and most cannot tell a page
 - Learn that the payment arrived by watching the address (`16-accepting-payments.md`). To tell orders apart, give each order its own address, or a slightly different amount. In production: each open payment adds 1 to 9999 sompi to its amount, so no two open payments to the same shop ask for the same amount.
 - If you must route such payments into a per-user covenant, one working pattern is a one-time intake address that your server forwards from within seconds. That makes your server briefly custodial (it holds the intake key): say so to users, and treat it under the third row of the tiers in `00-agent-rules.md`.
 
-## 10. If you would rather not build this
-
-- **KasperoConnect,** a hosted connect widget served by kasperopay.com, already does detection, login and the hosted-wallet flow for Kasware, Kastle, Kaspire and Kasla. You need a merchant id from its operator.
-- **The KasperoPay pay widget** adds KaspaCom payments through the window described in section 7. It's opt-in: list `kaspacom` in the embed's `data-wallets`.
-- **Using either is a trust decision:** the widget's operator issues your users' sessions and records their payments.
-
-## 11. Test each wallet before you list it
+## 9. Test each wallet before you list it
 
 - A fresh browser profile with only that wallet installed.
 - The wallet locked; the user rejecting the prompt; the user closing the popup.
 - The wrong network (testnet, IGRA).
 - Switching accounts after login, then trying to pay.
 - A phone, and a popup blocker.
-- For window flows (sections 6 to 8):
+- For window flows (sections 6 and 7):
   - the opening page served with `Cross-Origin-Opener-Policy: same-origin`;
   - a user who takes a minute to unlock and approve;
-  - a slow on-chain check;
-  - a first-time user who meets the wallet's cookie banner.
+  - a slow on-chain check.
 - One real send and, if the page needs it, one real covenant signature on mainnet with a tiny amount.
