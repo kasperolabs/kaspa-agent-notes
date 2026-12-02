@@ -71,7 +71,7 @@ Nothing here is a security guarantee. It is what was learned on mainnet, written
 
 ## For tools that open one file
 
-`AGENTS.md` and `llms.txt` point agents at the reading order. `llms-full.txt` is every file in one, generated from the markdown files; regenerate it after any change with `python3 tools/build-llms-full.py` (the files are the source).
+`AGENTS.md` and `llms.txt` point agents at the reading order. `llms-full.txt` is every file in one, generated from the markdown files; regenerate it after any change (the files are the source).
 
 ## Contributing
 
